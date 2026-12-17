@@ -54,7 +54,8 @@ function nav(active) {
     { label: "Beranda", href: "/admin" },
     { label: "Kasir", href: "/admin/kasir" },
     { label: "Menu", href: "/admin/menu" },
-    { label: "Transaksi", href: "/admin/transaksi" }
+    { label: "Transaksi", href: "/admin/transaksi" },
+    { label: "Printer", href: "/admin/printer" }
   ];
   return (
     '<nav class="nav-links">' +
@@ -307,25 +308,87 @@ function historyPage(transactions, totalRevenue) {
   `;
 }
 
-function receiptPage(order, items) {
+// Waktu struk selalu dalam WIB, apa pun zona waktu server.
+function formatReceiptDate(value) {
+  return new Date(value)
+    .toLocaleString("en-GB", {
+      timeZone: "Asia/Jakarta",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    })
+    .replace(",", "");
+}
+
+// Data struk yang dibaca browser (receipt-print.js) untuk dikirim ke printer.
+function receiptData(order, items, settings) {
+  return {
+    store: {
+      name: settings.store_name,
+      tagline: settings.store_tagline,
+      address: settings.store_address,
+      phone: settings.store_phone,
+      footer: settings.footer_text
+    },
+    order: {
+      code: order.order_code,
+      date_text: formatReceiptDate(order.created_at),
+      cashier: order.cashier_name || "",
+      customer: order.customer_name || "",
+      method: order.payment_method,
+      total: Number(order.total_amount),
+      paid: Number(order.paid_amount),
+      change: Number(order.change_amount || 0)
+    },
+    items: items.map((item) => ({
+      name: item.item_name,
+      qty: Number(item.qty),
+      price: Number(item.unit_price),
+      subtotal: Number(item.subtotal)
+    }))
+  };
+}
+
+// Aman ditanam di dalam <script type="application/json">.
+function jsonForScript(value) {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+function receiptPage(order, items, settings) {
+  const data = receiptData(order, items, settings);
+  const o = data.order;
   return `
     <div class="receipt-container">
       <div class="receipt-header">
-        <h1>MOO COFFEE</h1>
-        <p>Kedai Kopi Moo</p>
+        <h1>${esc(settings.store_name)}</h1>
+        ${settings.store_tagline ? `<p>${esc(settings.store_tagline)}</p>` : ""}
+        ${settings.store_address ? `<p>${esc(settings.store_address)}</p>` : ""}
+        ${settings.store_phone ? `<p>Telp: ${esc(settings.store_phone)}</p>` : ""}
         <hr>
-        <p>Order: ${esc(order.order_code)}</p>
-        <p>Waktu: ${new Date(order.created_at).toLocaleString("id-ID")}</p>
-        <p>Kasir: ${esc(order.cashier_name)}</p>
+        <p>Order: ${esc(o.code)}</p>
+        <p>Waktu: ${esc(o.date_text)}</p>
+        <p>Kasir: ${esc(o.cashier)}</p>
+        ${o.customer ? `<p>Nama: ${esc(o.customer)}</p>` : ""}
       </div>
       <hr>
       <table class="receipt-table">
-        ${items
+        ${data.items
           .map(
             (item) => `
           <tr>
-            <td>${esc(item.item_name)} x ${Number(item.qty)}</td>
-            <td class="price">Rp ${(Number(item.unit_price) * Number(item.qty)).toLocaleString("id-ID")}</td>
+            <td colspan="2">${esc(item.name)}</td>
+          </tr>
+          <tr>
+            <td>&nbsp;&nbsp;${item.qty} x ${item.price.toLocaleString("id-ID")}</td>
+            <td class="price">${item.subtotal.toLocaleString("id-ID")}</td>
           </tr>
         `
           )
@@ -335,25 +398,119 @@ function receiptPage(order, items) {
       <table class="receipt-table totals">
         <tr>
           <td>TOTAL</td>
-          <td class="price">Rp ${Number(order.total_amount).toLocaleString("id-ID")}</td>
+          <td class="price">Rp ${o.total.toLocaleString("id-ID")}</td>
         </tr>
         <tr>
-          <td>BAYAR (${esc(order.payment_method)})</td>
-          <td class="price">Rp ${Number(order.paid_amount).toLocaleString("id-ID")}</td>
+          <td>BAYAR (${esc(String(o.method).toUpperCase())})</td>
+          <td class="price">Rp ${o.paid.toLocaleString("id-ID")}</td>
         </tr>
-        <tr>
+        ${
+          o.method === "tunai"
+            ? `<tr>
           <td>KEMBALI</td>
-          <td class="price">Rp ${Number(order.change_amount).toLocaleString("id-ID")}</td>
-        </tr>
+          <td class="price">Rp ${o.change.toLocaleString("id-ID")}</td>
+        </tr>`
+            : ""
+        }
       </table>
       <hr>
       <div class="receipt-footer">
-        <p>Terima kasih atas kunjungannya!</p>
+        <p>${esc(settings.footer_text)}</p>
       </div>
     </div>
+    <script type="application/json" id="receipt-data">${jsonForScript(data)}</script>
     <div class="receipt-actions no-print">
-      <button onclick="window.print()" class="button-link">Cetak Struk</button>
+      <button type="button" id="btn-thermal" class="button-link">Cetak ke Printer Thermal</button>
+      <button type="button" id="btn-browser" class="button-link secondary">Cetak via Browser</button>
       <a href="/admin/kasir" class="button-link secondary">Kembali ke Kasir</a>
+    </div>
+    <p id="printer-status" class="printer-status no-print" role="status"></p>
+    <p class="printer-status no-print"><a href="/admin/printer">Atur printer &amp; data struk</a></p>
+  `;
+}
+
+function printerPage(settings, message = "", saved = false) {
+  const field = (name, label, maxlength, extra = "") => `
+      <label>${label}
+        <input name="${name}" maxlength="${maxlength}" value="${esc(settings[name])}" ${extra}>
+      </label>`;
+  return `
+    <div class="manage-header">
+      <h2>Printer &amp; Struk</h2>
+    </div>
+    ${errorBox(message)}
+    ${saved ? '<p class="notice">Pengaturan struk tersimpan.</p>' : ""}
+    <div class="printer-grid">
+      <div>
+        <section class="panel">
+          <h3>Data Struk</h3>
+          <form method="post" action="/admin/printer/settings" id="settings-form">
+            ${field("store_name", "Nama Kedai", 32, "required")}
+            ${field("store_tagline", "Keterangan (opsional)", 48)}
+            <label>Alamat (opsional)
+              <textarea name="store_address" maxlength="200" rows="2">${esc(settings.store_address)}</textarea>
+            </label>
+            ${field("store_phone", "Telepon (opsional)", 32)}
+            <label>Pesan di bawah struk
+              <textarea name="footer_text" maxlength="200" rows="2">${esc(settings.footer_text)}</textarea>
+            </label>
+            <button type="submit">Simpan</button>
+          </form>
+        </section>
+
+        <section class="panel">
+          <h3>Koneksi Printer</h3>
+          <p class="hint">Pengaturan di bagian ini disimpan di browser perangkat ini, karena printer tersambung ke perangkat yang dipakai kasir.</p>
+          <ul id="support-info" class="support-info"></ul>
+          <div class="connect-buttons">
+            <button type="button" id="btn-usb">Hubungkan USB</button>
+            <button type="button" id="btn-ble">Hubungkan Bluetooth</button>
+            <button type="button" id="btn-serial">Hubungkan Serial / BT Klasik</button>
+          </div>
+          <p id="printer-status" class="printer-status" role="status">Belum ada printer terhubung.</p>
+
+          <h4>Perangkat yang sudah diizinkan</h4>
+          <ul id="known-devices" class="known-devices"><li class="hint">Mencari...</li></ul>
+
+          <label>Lebar kertas
+            <select id="paper-cols">
+              <option value="32">58 mm (32 kolom)</option>
+              <option value="48">80 mm (48 kolom)</option>
+            </select>
+          </label>
+          <label id="baud-group">Kecepatan serial (baud)
+            <select id="baud">
+              <option value="9600">9600</option>
+              <option value="19200">19200</option>
+              <option value="38400">38400</option>
+              <option value="115200">115200</option>
+            </select>
+          </label>
+          <label class="inline-check">
+            <input type="checkbox" id="auto-print"> Cetak otomatis setelah checkout
+          </label>
+          <div class="connect-buttons">
+            <button type="button" id="btn-test" class="btn-checkout">Cetak Uji</button>
+            <button type="button" id="btn-disconnect" class="secondary-btn">Putuskan</button>
+          </div>
+        </section>
+      </div>
+
+      <div>
+        <section class="panel">
+          <h3>Pratinjau Struk</h3>
+          <pre id="preview" class="receipt-preview"></pre>
+        </section>
+        <section class="panel">
+          <h3>Catatan jenis printer</h3>
+          <ul class="notes">
+            <li><b>USB:</b> di Android, Chromebook, Linux, dan macOS biasanya langsung bisa. Di Windows, driver printer bawaan merebut perangkatnya; ganti ke driver WinUSB dengan Zadig, atau pakai jalur Serial.</li>
+            <li><b>Bluetooth:</b> hanya printer jenis BLE yang muncul di tombol Bluetooth. Printer Bluetooth klasik (SPP): pairing dulu di pengaturan Bluetooth perangkat, lalu pakai tombol Serial.</li>
+            <li>Gunakan Chrome atau Edge. Safari dan Firefox tidak mendukung, gunakan tombol <i>Cetak via Browser</i>.</li>
+            <li>Halaman harus dibuka lewat HTTPS (atau localhost).</li>
+          </ul>
+        </section>
+      </div>
     </div>
   `;
 }
@@ -368,5 +525,6 @@ module.exports = {
   menuManagePage,
   menuFormPage,
   historyPage,
-  receiptPage
+  receiptPage,
+  printerPage
 };

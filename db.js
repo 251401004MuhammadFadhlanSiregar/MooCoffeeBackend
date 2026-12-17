@@ -71,6 +71,15 @@ async function initDb() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  // Pengaturan struk (nama kedai, alamat, footer, dll) - format key/value
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS receipt_settings (
+      setting_key VARCHAR(50) PRIMARY KEY,
+      setting_value VARCHAR(500) NOT NULL DEFAULT '',
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const [menuItems] = await pool.query(
     "SELECT COUNT(*) AS total FROM menu_items"
   );
