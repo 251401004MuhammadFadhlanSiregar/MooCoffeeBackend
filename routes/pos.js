@@ -2,6 +2,7 @@ const express = require("express");
 const { pool } = require("../db");
 const { requireAuth } = require("./auth");
 const pages = require("../views/pages");
+const { getReceiptSettings } = require("../lib/receiptSettings");
 
 const router = express.Router();
 
@@ -144,7 +145,8 @@ router.post("/kasir/checkout", requireAuth, async (req, res, next) => {
     );
 
     await connection.commit();
-    res.redirect(`/admin/transaksi/${orderId}`);
+    // ?baru=1 memberi tahu halaman struk bahwa ini transaksi baru (untuk cetak otomatis)
+    res.redirect(`/admin/transaksi/${orderId}?baru=1`);
   } catch (err) {
     if (connection) await connection.rollback();
     next(err);
@@ -270,8 +272,17 @@ router.get("/transaksi/:id", requireAuth, async (req, res, next) => {
       [req.params.id]
     );
 
-    const body = pages.receiptPage(orders[0], items);
-    res.send(pages.layout("Struk " + orders[0].order_code, body));
+    const settings = await getReceiptSettings();
+    const body = pages.receiptPage(orders[0], items, settings);
+    res.send(
+      pages.layout(
+        "Struk " + orders[0].order_code,
+        body,
+        '<script src="/admin/public/escpos.js"></script>' +
+          '<script src="/admin/public/printer.js"></script>' +
+          '<script src="/admin/public/receipt-print.js"></script>'
+      )
+    );
   } catch (err) {
     next(err);
   }
