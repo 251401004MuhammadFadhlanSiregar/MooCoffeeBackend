@@ -1,13 +1,14 @@
 // db.js - koneksi database dan pembuatan tabel bila belum ada.
-const mysql = require('mysql2/promise');
+const mysql = require("mysql2/promise");
 
 const pool = mysql.createPool({
-  host: process.env.DB_HOST || 'localhost',
+  allowPublicKeyRetrieval: process.env.NODE_ENV !== "production",
+  host: process.env.DB_HOST || "localhost",
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
   waitForConnections: true,
-  connectionLimit: 5,
+  connectionLimit: 5
 });
 
 async function initDb() {
