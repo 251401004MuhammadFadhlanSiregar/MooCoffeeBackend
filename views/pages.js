@@ -245,11 +245,12 @@ function menuFormPage(item = null, message = "") {
         <input name="name" required value="${isEdit ? esc(item.name) : ""}" placeholder="Misal: Espresso">
       </label>
       <label>Kategori
-        <select name="category" required>
-          <option value="Kopi" ${isEdit && item.category === "Kopi" ? "selected" : ""}>Kopi</option>
-          <option value="Non-Kopi" ${isEdit && item.category === "Non-Kopi" ? "selected" : ""}>Non-Kopi</option>
-          <option value="Makanan" ${isEdit && item.category === "Makanan" ? "selected" : ""}>Makanan</option>
-        </select>
+<select name="category" required>
+  <option value="Coffee" ${isEdit && item.category === "Coffee" ? "selected" : ""}>Coffee</option>
+  <option value="Non-Coffee" ${isEdit && item.category === "Non-Coffee" ? "selected" : ""}>Non-Coffee</option>
+  <option value="Snack" ${isEdit && item.category === "Snack" ? "selected" : ""}>Snack</option>
+  <option value="Add-on" ${isEdit && item.category === "Add-on" ? "selected" : ""}>Add-on</option>
+</select>
       </label>
       <label>Harga (Rp)
         <input type="number" name="price" required value="${isEdit ? item.price : ""}" placeholder="0">

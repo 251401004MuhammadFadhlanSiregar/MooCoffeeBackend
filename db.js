@@ -85,29 +85,181 @@ async function initDb() {
   );
   if (menuItems[0].total === 0) {
     const sampleItems = [
-      { name: "Kopi Hitam", category: "Kopi", price: 15000, is_available: 1 },
-      { name: "Kopi Susu", category: "Kopi", price: 18000, is_available: 1 },
+      // Coffee
+      { name: "Moo Coffee", category: "Coffee", price: 24000, is_available: 1 },
+      { name: "Tiramioosu", category: "Coffee", price: 28000, is_available: 1 },
       {
-        name: "Teh Manis",
-        category: "Non-Kopi",
-        price: 12000,
+        name: "Salted Buttermоо",
+        category: "Coffee",
+        price: 27000,
         is_available: 1
       },
       {
-        name: "Air Tawar",
-        category: "Non-Kopi",
-        price: 13000,
+        name: "Moo De Blanc",
+        category: "Coffee",
+        price: 27000,
         is_available: 1
       },
-      { name: "Cappuccino", category: "Kopi", price: 20000, is_available: 1 },
-      { name: "Espresso", category: "Kopi", price: 17000, is_available: 1 },
       {
-        name: "Roti Bakar",
-        category: "Makanan",
+        name: "Caramel Moo-Chiato",
+        category: "Coffee",
         price: 25000,
         is_available: 1
       },
-      { name: "Pie Coklat", category: "Makanan", price: 30000, is_available: 1 }
+      {
+        name: "Sanger (Cold)",
+        category: "Coffee",
+        price: 20000,
+        is_available: 1
+      },
+      {
+        name: "Sanger (Hot)",
+        category: "Coffee",
+        price: 18000,
+        is_available: 1
+      },
+      {
+        name: "Ameri Moo (Cold)",
+        category: "Coffee",
+        price: 19000,
+        is_available: 1
+      },
+      {
+        name: "Ameri Moo (Hot)",
+        category: "Coffee",
+        price: 17000,
+        is_available: 1
+      },
+      {
+        name: "On The Rock",
+        category: "Coffee",
+        price: 22000,
+        is_available: 1
+      },
+      {
+        name: "Honey Berry Amerimoo",
+        category: "Coffee",
+        price: 25000,
+        is_available: 1
+      },
+      {
+        name: "Triple Peach Amerimoo",
+        category: "Coffee",
+        price: 26000,
+        is_available: 1
+      },
+
+      // Non-Coffee
+      {
+        name: "Choco Moo (Cold)",
+        category: "Non-Coffee",
+        price: 23000,
+        is_available: 1
+      },
+      {
+        name: "Choco Moo (Hot)",
+        category: "Non-Coffee",
+        price: 21000,
+        is_available: 1
+      },
+      {
+        name: "Matcha (Cold)",
+        category: "Non-Coffee",
+        price: 23000,
+        is_available: 1
+      },
+      {
+        name: "Matcha (Hot)",
+        category: "Non-Coffee",
+        price: 21000,
+        is_available: 1
+      },
+      {
+        name: "Choco Strawberry (Cold)",
+        category: "Non-Coffee",
+        price: 24000,
+        is_available: 1
+      },
+      {
+        name: "Choco Strawberry (Hot)",
+        category: "Non-Coffee",
+        price: 22000,
+        is_available: 1
+      },
+      {
+        name: "Choco Hazelnut (Cold)",
+        category: "Non-Coffee",
+        price: 24000,
+        is_available: 1
+      },
+      {
+        name: "Choco Hazelnut (Hot)",
+        category: "Non-Coffee",
+        price: 22000,
+        is_available: 1
+      },
+      {
+        name: "Lemon Tea (Cold)",
+        category: "Non-Coffee",
+        price: 19000,
+        is_available: 1
+      },
+      {
+        name: "Lemon Tea (Hot)",
+        category: "Non-Coffee",
+        price: 17000,
+        is_available: 1
+      },
+      {
+        name: "Lychee Tea",
+        category: "Non-Coffee",
+        price: 19000,
+        is_available: 1
+      },
+      { name: "Air Doa", category: "Non-Coffee", price: 7000, is_available: 1 },
+
+      // Snack
+      {
+        name: "Kentang Ting Tung",
+        category: "Snack",
+        price: 24000,
+        is_available: 1
+      },
+      {
+        name: "Kentang Ting Tung Cheezy",
+        category: "Snack",
+        price: 26000,
+        is_available: 1
+      },
+      { name: "Moo Platter", category: "Snack", price: 32000, is_available: 1 },
+      {
+        name: "Mie Goreng Uhuy",
+        category: "Snack",
+        price: 16000,
+        is_available: 1
+      },
+      {
+        name: "Mie Kuah Uhuy",
+        category: "Snack",
+        price: 16000,
+        is_available: 1
+      },
+      {
+        name: "Mie Goreng Anjay",
+        category: "Snack",
+        price: 20000,
+        is_available: 1
+      },
+      {
+        name: "Mie Kuah Anjay",
+        category: "Snack",
+        price: 20000,
+        is_available: 1
+      },
+
+      // Add-on
+      { name: "Extra Shot", category: "Add-on", price: 3000, is_available: 1 },
+      { name: "Nasi", category: "Add-on", price: 5000, is_available: 1 }
     ];
 
     const values = sampleItems.map((item) => [
@@ -123,5 +275,4 @@ async function initDb() {
     );
   }
 }
-
 module.exports = { pool, initDb };
