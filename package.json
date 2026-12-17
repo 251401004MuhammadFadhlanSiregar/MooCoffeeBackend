@@ -5,7 +5,8 @@
   "description": "Dashboard admin Moo Coffee",
   "main": "app.js",
   "scripts": {
-    "dev": "node --watch app.js",
+    "db": "docker compose up",
+    "express": "node --watch app.js",
     "start": "node app.js"
   },
   "dependencies": {
