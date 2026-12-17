@@ -64,15 +64,6 @@ async function createSession(req, res, userId) {
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'Lax', secure: secure, path: '/admin', maxAge: 7 * 24 * 60 * 60 * 1000 });
 }
 
-router.get('/', async function (req, res, next) {
-  try {
-    const user = await currentUser(req);
-    if (user) return res.send(pages.dashboardPage(user.username));
-    if ((await userCount()) === 0) return res.send(pages.setupPage(''));
-    return res.send(pages.loginPage(''));
-  } catch (err) { next(err); }
-});
-
 router.get('/login', async function (req, res, next) {
   try {
     if (await currentUser(req)) return res.redirect('/admin/');
@@ -135,4 +126,13 @@ async function logout(req, res, next) {
 router.get('/logout', logout);
 router.post('/logout', logout);
 
-module.exports = router;
+async function requireAuth(req, res, next) {
+  try {
+    const user = await currentUser(req);
+    if (!user) return res.redirect('/admin/login');
+    req.user = user;
+    next();
+  } catch (err) { next(err); }
+}
+
+module.exports = { router, requireAuth };
