@@ -1,6 +1,11 @@
+
 const express = require("express");
 const { pool } = require("../db");
 const { requireAuth } = require("./auth");
+const {
+  syncStockToSpreadsheet,
+  logTransactionToSpreadsheet
+} = require("../spreadsheet");
 const pages = require("../views/pages");
 const { getReceiptSettings } = require("../lib/receiptSettings");
 
@@ -64,6 +69,9 @@ router.get("/kasir", requireAuth, async (req, res, next) => {
 // POST /admin/kasir/checkout - Process transaction
 router.post("/kasir/checkout", requireAuth, async (req, res, next) => {
   let connection;
+  let committed = false;
+  const stockUpdates = [];
+
   try {
     const {
       customer_name,
@@ -71,8 +79,11 @@ router.post("/kasir/checkout", requireAuth, async (req, res, next) => {
       paid_amount: paidRaw,
       form_data
     } = req.body;
+
     const cart = JSON.parse(form_data || "[]");
-    if (cart.length === 0) return res.redirect("/admin/kasir");
+    if (!Array.isArray(cart) || cart.length === 0) {
+      return res.redirect("/admin/kasir");
+    }
 
     const method = ["tunai", "qris", "transfer"].includes(payment_method)
       ? payment_method
@@ -84,20 +95,112 @@ router.post("/kasir/checkout", requireAuth, async (req, res, next) => {
 
     let totalAmount = 0;
     const orderItems = [];
+    const spreadsheetItems = [];
+    const menuById = new Map();
+    const requestedItems = new Map();
 
+    // Gabungkan jumlah jika produk yang sama muncul beberapa kali.
     for (const item of cart) {
-      const [rows] = await connection.query(
-        "SELECT id, name, price FROM menu_items WHERE id = ?",
-        [item.itemId]
+      const itemId = Number(item.itemId);
+      const qty = Number(item.qty);
+
+      if (
+        !Number.isInteger(itemId) ||
+        itemId <= 0 ||
+        !Number.isInteger(qty) ||
+        qty <= 0
+      ) {
+        throw new Error("Data keranjang tidak valid.");
+      }
+
+      requestedItems.set(
+        itemId,
+        (requestedItems.get(itemId) || 0) + qty
       );
-      if (rows.length === 0)
-        throw new Error(`Menu item ID ${item.itemId} tidak ditemukan.`);
+    }
+
+    // Ambil data produk dan kunci baris selama transaksi.
+    for (const [itemId, requestedQty] of requestedItems) {
+      const [rows] = await connection.query(
+        `SELECT id, spreadsheet_id, name, price, stock
+         FROM menu_items
+         WHERE id = ?
+         FOR UPDATE`,
+        [itemId]
+      );
+
+      if (rows.length === 0) {
+        throw new Error(`Menu item ID ${itemId} tidak ditemukan.`);
+      }
+
       const menu = rows[0];
-      const qty = parseInt(item.qty, 10) || 0;
-      if (qty <= 0) continue;
+      menuById.set(itemId, menu);
+
+      // Stok hanya dikelola untuk produk yang terhubung ke Spreadsheet.
+      if (
+        menu.spreadsheet_id !== null &&
+        menu.spreadsheet_id !== undefined &&
+        String(menu.spreadsheet_id).trim() !== ""
+      ) {
+        const currentStock = Number(menu.stock);
+
+        if (
+          !Number.isInteger(currentStock) ||
+          currentStock < requestedQty
+        ) {
+          throw new Error(`Stok ${menu.name} tidak mencukupi.`);
+        }
+
+        stockUpdates.push({
+          id: menu.spreadsheet_id,
+          menuId: menu.id,
+          name: menu.name,
+          stokBaru: currentStock - requestedQty
+        });
+      }
+    }
+
+    // Perhitungan harga tetap menggunakan harga MySQL seperti sebelumnya.
+    for (const item of cart) {
+      const menu = menuById.get(Number(item.itemId));
+      const qty = Number(item.qty);
       const subtotal = menu.price * qty;
+
       totalAmount += subtotal;
-      orderItems.push([null, menu.id, menu.name, menu.price, qty, subtotal]);
+      orderItems.push([
+        null,
+        menu.id,
+        menu.name,
+        menu.price,
+        qty,
+        subtotal
+      ]);
+
+      // Siapkan detail transaksi untuk Google Spreadsheet.
+      // Hanya menu yang terhubung ke Spreadsheet yang dicatat.
+      if (
+        menu.spreadsheet_id !== null &&
+        menu.spreadsheet_id !== undefined &&
+        String(menu.spreadsheet_id).trim() !== ""
+      ) {
+        const spreadsheetId = String(menu.spreadsheet_id);
+
+        const existingItem = spreadsheetItems.find(
+          product => product.idProduk === spreadsheetId
+        );
+
+        if (existingItem) {
+          existingItem.jumlah += qty;
+          existingItem.total += Number(subtotal);
+        } else {
+          spreadsheetItems.push({
+            idProduk: spreadsheetId,
+            namaProduk: menu.name,
+            jumlah: qty,
+            total: Number(subtotal)
+          });
+        }
+      }
     }
 
     if (orderItems.length === 0) {
@@ -135,6 +238,7 @@ router.post("/kasir/checkout", requireAuth, async (req, res, next) => {
     );
 
     const orderId = orderResult.insertId;
+
     for (const row of orderItems) {
       row[0] = orderId;
     }
@@ -144,11 +248,56 @@ router.post("/kasir/checkout", requireAuth, async (req, res, next) => {
       [orderItems]
     );
 
+    // Kurangi stok MySQL satu kali untuk setiap produk.
+    for (const item of stockUpdates) {
+      await connection.query(
+        `UPDATE menu_items
+         SET stock = ?, is_available = ?
+         WHERE id = ?`,
+        [
+          item.stokBaru,
+          item.stokBaru > 0 ? 1 : 0,
+          item.menuId
+        ]
+      );
+    }
+
     await connection.commit();
+    committed = true;
+
+    // Sinkronkan stok terbaru ke Google Spreadsheet setelah transaksi berhasil.
+    for (const item of stockUpdates) {
+      try {
+        await syncStockToSpreadsheet(item.id, item.stokBaru);
+      } catch (syncError) {
+        console.error(
+          `Gagal sinkronisasi stok ${item.name}:`,
+          syncError.message
+        );
+      }
+    }
+
+    // Catat riwayat transaksi tanpa mengurangi stok lagi.
+    if (spreadsheetItems.length > 0) {
+      try {
+        await logTransactionToSpreadsheet({
+          idTransaksi: orderCode,
+          items: spreadsheetItems
+        });
+      } catch (syncError) {
+        console.error(
+          `Gagal mencatat transaksi ${orderCode} ke Spreadsheet:`,
+          syncError.message
+        );
+      }
+    }
+
     // ?baru=1 memberi tahu halaman struk bahwa ini transaksi baru (untuk cetak otomatis)
     res.redirect(`/admin/transaksi/${orderId}?baru=1`);
   } catch (err) {
-    if (connection) await connection.rollback();
+    if (connection && !committed) {
+      await connection.rollback();
+    }
     next(err);
   } finally {
     if (connection) connection.release();
