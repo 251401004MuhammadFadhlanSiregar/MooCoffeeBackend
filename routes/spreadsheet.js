@@ -81,7 +81,6 @@ router.post("/sync", requireAuth, async function (req, res) {
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
-    // Sembunyikan menu testing lama, tidak menghapus datanya
     await connection.query(
       "UPDATE menu_items SET is_available = 0 WHERE spreadsheet_id IS NULL"
     );
@@ -154,6 +153,79 @@ router.post("/sync", requireAuth, async function (req, res) {
     if (connection) {
       connection.release();
     }
+  }
+});
+
+// Menerima perubahan stok dari Google Spreadsheet ke MySQL
+router.post("/sync-stock-from-sheet", async function (req, res) {
+  let connection;
+
+  try {
+    const token = req.headers["x-sync-token"];
+    const envToken = process.env.SPREADSHEET_SYNC_TOKEN;
+
+    // Pemeriksaan konfigurasi token (tanpa menampilkan nilai rahasia)
+    console.log("TOKEN HEADER ADA:", !!token);
+    console.log("TOKEN ENV ADA:", !!envToken);
+    console.log("TOKEN COCOK:", !!token && token === envToken);
+
+    if (!envToken || token !== envToken) {
+      return res.status(401).json({
+        success: false,
+        message: "Akses tidak diizinkan."
+      });
+    }
+
+    const { id, stok } = req.body;
+
+    if (
+      !id ||
+      stok === undefined ||
+      stok === null ||
+      stok === "" ||
+      !Number.isInteger(Number(stok)) ||
+      Number(stok) < 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "ID produk atau stok tidak valid."
+      });
+    }
+
+    connection = await pool.getConnection();
+
+    const [products] = await connection.query(
+      "SELECT id FROM menu_items WHERE spreadsheet_id = ? LIMIT 1",
+      [String(id)]
+    );
+
+    if (products.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Produk tidak ditemukan di MySQL."
+      });
+    }
+
+    await connection.query(
+      "UPDATE menu_items SET stock = ? WHERE spreadsheet_id = ?",
+      [Number(stok), String(id)]
+    );
+
+    res.json({
+      success: true,
+      message: "Stok MySQL berhasil diperbarui."
+    });
+
+  } catch (error) {
+    console.error("Sinkronisasi stok gagal:", error.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Gagal memperbarui stok MySQL."
+    });
+
+  } finally {
+    if (connection) connection.release();
   }
 });
 
