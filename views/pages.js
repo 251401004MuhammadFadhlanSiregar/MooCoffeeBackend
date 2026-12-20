@@ -26,7 +26,7 @@ function errorBox(message) {
 
 function loginPage(message) {
   const body =
-    '<section class="card">' +
+    '<section class="card login-card">' +
     '<h1>Moo Coffee</h1><p class="subtitle">Dashboard Admin</p>' +
     errorBox(message) +
     '<form method="post" action="/admin/login">' +
@@ -38,7 +38,7 @@ function loginPage(message) {
 
 function setupPage(message) {
   const body =
-    '<section class="card">' +
+    '<section class="card login-card">' +
     '<h1>Buat akun admin pertama</h1><p class="subtitle">Belum ada akun admin. Buat satu akun untuk mulai.</p>' +
     errorBox(message) +
     '<form method="post" action="/admin/setup">' +
@@ -58,7 +58,7 @@ function nav(active) {
     { label: "Printer", href: "/admin/printer" }
   ];
   return (
-    '<nav class="nav-links">' +
+    '<nav class="nav-links" aria-label="Navigasi admin">' +
     items
       .map(
         (item) =>
